@@ -1,0 +1,13 @@
+{
+  "name": "orvex",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build",
+    "test": "npm --prefix frontend run test && uv run --project backend pytest backend/tests",
+    "test:frontend": "npm --prefix frontend run test",
+    "test:backend": "uv run --project backend pytest backend/tests"
+  }
+}

@@ -1,10 +1,11 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.core.auth import AuthenticatedUser
 from app.core.config import Settings, get_settings
-from app.core.supabase_rest import select_rows
+from app.core.supabase_rest import select_public_rows, select_rows
+from app.intelligence.career_catalog import CAREER_BY_ID, CAREERS, CATALOG_VERSION, SOURCES, search_career_records
 from app.intelligence.esco import occupation_profile, search_occupations
 from app.intelligence.nqr import qualification_references_for_role
 from app.intelligence.taxonomy import search_taxonomy
@@ -42,25 +43,79 @@ def public_config(settings: Annotated[Settings, Depends(get_settings)]) -> dict[
 
 @router.get("/careers")
 async def career_discovery(
+    settings: Annotated[Settings, Depends(get_settings)],
     query: str = Query(min_length=2, max_length=100),
     limit: int = Query(default=10, ge=1, le=20),
+    country_code: str | None = Query(default=None, min_length=2, max_length=2, pattern="^[A-Za-z]{2}$"),
 ) -> dict:
-    """Search the official ESCO occupation taxonomy for public career exploration."""
-    return {"items": await search_occupations(query, limit), "taxonomy": "ESCO", "version": "v1.2.0"}
+    """Search the first-party career catalog; India discovery does not depend on ESCO."""
+    country = (country_code or settings.default_country).upper()
+    try:
+        rows = await select_public_rows(settings, "orvex_career_catalog", {
+            "select": "id,country_code,name,sector,family,aliases,summary,skills_to_explore",
+            "country_code": f"eq.{country}", "is_active": "eq.true", "limit": "300",
+        })
+    except HTTPException:
+        # Keep the curated catalog available during local development or database outages.
+        rows = [row for row in CAREERS if row["country_code"] == country]
+    results = search_career_records(rows, query, limit, country)
+    items = [{
+        "label": row["name"], "uri": row["id"], "description": row["summary"],
+        "source": "ORVEX India Career Catalog", "source_url": SOURCES["ncs_career_info"]["url"],
+        "sector": row["sector"], "family": row["family"],
+    } for row in results]
+    return {"items": items, "taxonomy": "ORVEX Career Catalog", "version": CATALOG_VERSION, "country_code": country}
 
 
 @router.get("/careers/profile")
 async def career_profile(
     settings: Annotated[Settings, Depends(get_settings)],
-    uri: str = Query(min_length=40, max_length=180),
+    uri: str = Query(min_length=2, max_length=180),
     country_code: str | None = Query(default=None, min_length=2, max_length=2, pattern="^[A-Za-z]{2}$"),
 ) -> dict:
-    """Open an ESCO role and add current, source-linked country references."""
-    profile = await occupation_profile(uri)
+    """Open an ORVEX career record, retaining ESCO URI support for explicit references."""
     country = (country_code or settings.default_country).upper()
-    profile["country_code"] = country
-    profile["india_qualification_sources"] = qualification_references_for_role(profile["label"], country)
-    return profile
+    if uri.startswith(("http://data.europa.eu/esco/occupation/", "https://data.europa.eu/esco/occupation/")):
+        profile = await occupation_profile(uri)
+        profile["country_code"] = country
+        profile["india_qualification_sources"] = qualification_references_for_role(profile["label"], country)
+        return profile
+    try:
+        records = await select_public_rows(settings, "orvex_career_catalog", {
+            "select": "id,country_code,name,sector,family,aliases,summary,skills_to_explore,education_routes,adjacent_directions,regulatory_note,source_ids,data_basis,catalog_version,reviewed_at",
+            "id": f"eq.{uri}", "country_code": f"eq.{country}", "is_active": "eq.true", "limit": "1",
+        })
+    except HTTPException:
+        local = CAREER_BY_ID.get(uri)
+        records = [local] if local and local["country_code"] == country else []
+    if not records:
+        raise HTTPException(status_code=404, detail="That role is not in the ORVEX career catalog yet.")
+    role = records[0]
+    if role.get("source_ids"):
+        try:
+            source_refs = await select_public_rows(settings, "orvex_career_sources", {
+                "select": "source_id,title,publisher,url,supports,accessed_at",
+                "source_id": f"in.({','.join(role['source_ids'])})", "is_active": "eq.true",
+            })
+        except HTTPException:
+            source_refs = [ref for ref in SOURCES.values() if ref.get("id") in role["source_ids"]]
+    else:
+        source_refs = role.get("source_refs") or []
+    source_refs = [{**ref, "id": ref.get("id") or ref.get("source_id")} for ref in source_refs]
+    skill_labels = {entry["id"]: entry["name"] for entry in search_taxonomy("skill", limit=80)["items"]}
+    focus = role.get("skills_to_explore") or []
+    nqr = qualification_references_for_role(role["name"], country)
+    return {
+        "label": role["name"], "uri": role["id"], "description": role["summary"],
+        "source_url": SOURCES["ncs_career_info"]["url"], "source": "ORVEX India Career Catalog",
+        "essential_skills": [{"uri": skill, "label": skill_labels.get(skill, skill.replace("-", " ").title()), "kind": "ORVEX exploration focus"} for skill in focus],
+        "optional_skills": [], "skills_to_explore": [skill_labels.get(skill, skill.replace("-", " ").title()) for skill in focus],
+        "education_routes": role.get("education_routes") or [], "adjacent_directions": role.get("adjacent_directions") or [],
+        "regulatory_note": role.get("regulatory_note"), "data_basis": role.get("data_basis"),
+        "source_refs": source_refs, "reviewed_at": role.get("reviewed_at"),
+        "taxonomy_version": role.get("catalog_version") or CATALOG_VERSION,
+        "country_code": country, "india_qualification_sources": nqr,
+    }
 
 
 @router.get("/career-twin")

@@ -22,7 +22,8 @@ from app.api.project_routes import (
 )
 from app.core.auth import AuthenticatedUser
 from app.core.config import Settings, get_settings
-from app.core.supabase_rest import post_rpc, select_rows
+from app.core.supabase_rest import post_rpc, select_public_rows, select_rows
+from app.intelligence.career_catalog import resolve_career
 
 router = APIRouter(prefix="/api/v1/ai", tags=["AI intelligence"])
 logger = logging.getLogger("orvex.ai")
@@ -94,6 +95,23 @@ async def career_explanation(
 ) -> CareerExplanationResponse:
     """Return a user-consented explanation using bounded RLS-scoped Career Twin summaries."""
     try:
+        catalog_role = resolve_career(body.target_role, settings.default_country)
+        if catalog_role is None:
+            raise HTTPException(status_code=422, detail={
+                "code": "career_not_in_catalog",
+                "message": "Choose a role from the ORVEX career catalog so guidance can use its India-first role context.",
+            })
+        try:
+            catalog_rows = await select_public_rows(settings, "orvex_career_catalog", {
+                "select": "id,name,summary,skills_to_explore,education_routes,adjacent_directions,source_ids",
+                "id": f"eq.{catalog_role['id']}",
+                "country_code": f"eq.{settings.default_country.upper()}",
+                "is_active": "eq.true",
+                "limit": "1",
+            })
+        except HTTPException:
+            catalog_rows = []
+        catalog_role = catalog_rows[0] if catalog_rows else catalog_role
         profile_rows, evidence_rows, assessment_rows, learning_rows, project_rows, resume_rows, application_rows = await asyncio.gather(
             select_rows(settings, user["_access_token"], "orvex_profiles", {
                 "select": "career_goals,career_interests,learning_preferences,weekly_study_hours", "limit": "1",
@@ -177,9 +195,16 @@ async def career_explanation(
             projects=projects,
             resumes=resumes,
             applications=applications,
+            career_catalog_context=[
+                _summary_text(f"ORVEX role summary for {catalog_role['name']}: {catalog_role['summary']}", 180),
+                _summary_text("Skill topics to explore, not mandatory requirements: " + ", ".join(catalog_role.get("skills_to_explore") or []), 180),
+                _summary_text("Example education routes and adjacent directions vary by employer and regulator; verify from source records before treating as eligibility rules.", 180),
+            ],
         )
         await claim_quota(settings, user["_access_token"])
-        explanation, usage = await service.generate(str(user["id"]), body, context, quota_claimed=True)
+        explanation, usage = await service.generate(
+            str(user["id"]), body.model_copy(update={"target_role": catalog_role["name"]}), context, quota_claimed=True,
+        )
     except AIServiceError as exc:
         raise HTTPException(
             status_code=exc.status_code,
@@ -198,6 +223,7 @@ async def career_explanation(
                 (bool(project_rows), "project portfolio"),
                 (bool(resume_rows), "resume status"),
                 (bool(application_rows), "applications and linked opportunities"),
+                (bool(context.career_catalog_context), "ORVEX India career catalog"),
             ) if condition
         ],
     )

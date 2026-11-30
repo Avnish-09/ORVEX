@@ -32,6 +32,31 @@ async def select_rows(
     return rows
 
 
+async def select_public_rows(
+    settings: Settings,
+    table: str,
+    params: dict[str, str],
+) -> list[dict]:
+    """Read a deliberately public, RLS-protected catalog using the anon role."""
+    if not settings.supabase_url or not settings.supabase_publishable_key:
+        raise HTTPException(status_code=503, detail="Database access is not configured.")
+    try:
+        async with httpx.AsyncClient(timeout=8) as client:
+            response = await client.get(
+                f"{settings.supabase_url.rstrip('/')}/rest/v1/{table}",
+                params=params,
+                headers={"apikey": settings.supabase_publishable_key},
+            )
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail="Public catalog is temporarily unavailable.") from exc
+    if response.status_code >= 400:
+        raise HTTPException(status_code=502, detail="The public catalog could not be loaded.")
+    rows = response.json()
+    if not isinstance(rows, list):
+        raise HTTPException(status_code=502, detail="The public catalog returned an unexpected response.")
+    return rows
+
+
 async def post_rpc(
     settings: Settings,
     access_token: str,

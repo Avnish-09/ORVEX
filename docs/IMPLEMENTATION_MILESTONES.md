@@ -286,3 +286,13 @@ Migration 019 narrows grants per the current [Supabase SECURITY DEFINER advisor 
 | Offer Probability Timeline | Implemented — pending final verification | Insufficient-data display is the required safe state. No probability curve appears without calibrated outcomes or sourced assumptions. |
 | Roadmap progress controls | Implemented — pending final verification | The screenshot shows saved items and controls. `0 of 3` reflects recorded student progress. Database writes were not re-exercised in this pass. |
 | Fresh Vercel Preview | Implemented — pending final verification | Commit `32b4c9b6f9b0ffdd3776904f8cb46acd08000cca` is READY at [ORVEX Preview](https://orvex-preview-7boam5336-slash-193c.vercel.app). No production promotion. Runtime behavior remains unverified. |
+
+## India-first first-party career catalog — 2026-11-30
+
+| Work item | Status | Evidence / remaining gap |
+|---|---|---|
+| Career catalog content and schema | Implemented — pending final verification | Added 53 curated India-first role profiles, source references, aliases, canonical IDs, education examples, exploratory skill topics and adjacent directions. The scope is explicitly not exhaustive; ORVEX-authored guidance is distinguished from official occupational context in `docs/CAREER_CATALOG.md`. |
+| Staging database catalog | Implemented — pending final verification | Applied additive migration `20261130132037_india_career_catalog` to `orvex-staging`; verified 53 active roles, five active source records, and active-row SELECT-only RLS for anon/authenticated. Production was not modified. |
+| Canonical profile and career workflows | Implemented — pending final verification | Target role autocomplete now uses the ORVEX catalog. Career discovery uses staged catalog records with deterministic local fallback; role profile, Career Insight, Career Assistant and Decision Duel resolve ORVEX role IDs. Legacy ESCO lookup remains available for backward compatibility. |
+| Project Mentor integration | Implemented — pending final verification | Project recommendations include matched catalog exploration topics as an explainable, capped ranking signal. These topics are not stated as role requirements or market demand. |
+| Evidence and limitations | Implemented — pending final verification | Source links are dated; no salaries, job demand, listings or probabilities were imported. Public forums were excluded as non-authoritative. Build, compilation and diff checks are pending in this milestone. |

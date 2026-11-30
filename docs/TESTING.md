@@ -159,3 +159,19 @@ Updated 2026-11-30.
 
 - Commit `32b4c9b6f9b0ffdd3776904f8cb46acd08000cca` is deployed at [ORVEX Preview](https://orvex-preview-7boam5336-slash-193c.vercel.app). Vercel reports `READY`; no production promotion occurred.
 - Deployment readiness confirms packaging/build completion only. Authenticated workflow behavior, live provider responses, live ESCO matching and opportunity feed availability remain unverified or blocked as documented above.
+
+## India career catalog integration — 2026-11-30
+
+- Added a versioned, first-party India career catalog with canonical roles, aliases, source references and explicit ORVEX-curated guidance. It currently covers 53 common student-facing profiles, not every occupation in India.
+- Added an additive catalog/source migration. Staging verification found 53 active roles, five active sources, and active-row SELECT-only RLS. Production was not touched.
+- Career autocomplete and explanation flows now resolve canonical catalog IDs. ESCO remains a compatibility lookup, not a dependency for India-first career exploration.
+- Project Mentor consumes catalog topic overlap only as a bounded, explainable planning signal.
+- No full test suite, authenticated browser journey, external feed or live AI call was run for this change. Focused build/compile checks will be recorded below.
+
+### Career catalog quick checks — 2026-11-30
+
+- `frontend`: `npm run build` passed.
+- `backend`: local virtualenv `python -m compileall -q backend/app` passed.
+- Catalog integrity check passed: 53 unique role IDs, five source IDs available, 64 canonical skill IDs, all career exploration topic IDs resolve to the canonical skill taxonomy.
+- `git diff --check` passed (Git emitted only its configured LF/CRLF normalization warnings).
+- Automated test suites and authenticated browser flows were not run. Staging row/RLS evidence is recorded in `docs/IMPLEMENTATION_MILESTONES.md`.

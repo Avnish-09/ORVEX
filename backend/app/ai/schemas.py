@@ -47,6 +47,7 @@ class CareerTwinAIContext(BaseModel):
     projects: list[ShortContext] = Field(default_factory=list, max_length=4)
     resumes: list[ShortContext] = Field(default_factory=list, max_length=3)
     applications: list[ShortContext] = Field(default_factory=list, max_length=4)
+    career_catalog_context: list[ShortContext] = Field(default_factory=list, max_length=3)
 
 
 class CareerExplanation(BaseModel):

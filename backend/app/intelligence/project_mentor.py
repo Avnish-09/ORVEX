@@ -4,6 +4,7 @@ from __future__ import annotations
 from math import ceil
 
 from app.intelligence.taxonomy import TAXONOMY, canonical_skill_id, normalize_text
+from app.intelligence.career_catalog import CAREER_BY_ID
 
 SKILLS = {item["id"]: item["name"] for item in TAXONOMY["skill"]}
 ROLE_LABELS = {item["id"]: item["name"] for item in TAXONOMY["target_role"]}
@@ -208,10 +209,12 @@ def recommend_projects(
         missing = _expand_missing(template["required_skills"], possessed)
         category = _category(missing, template["difficulty"])
         role_fit = bool(role and role in template["roles"])
+        career = CAREER_BY_ID.get(role) if role else None
+        career_skill_overlap = sorted(set(career["skills_to_explore"]) & (set(template["required_skills"]) | set(template["optional_skills"]))) if career else []
         interest_fit = sorted(interests.intersection(template["industries"]))
         # Deterministic transparent ranking: role and verified skills count positively; gaps and
         # scope difficulty are visible penalties. No market-demand or hiring data is inferred.
-        score = (5 if role_fit else 0) + 2 * len(set(template["required_skills"]) & possessed) + len(interest_fit) - 2 * len(missing) - template["difficulty"]
+        score = (5 if role_fit else 0) + min(2, len(career_skill_overlap)) + 2 * len(set(template["required_skills"]) & possessed) + len(interest_fit) - 2 * len(missing) - template["difficulty"]
         low, high = template["hours"]
         estimated_weeks = {"minimum": max(1, ceil(low / weekly_hours)), "maximum": max(1, ceil(high / weekly_hours))}
         steps = []
@@ -238,6 +241,8 @@ def recommend_projects(
             rationale.append("No standardized target role is recorded, so career relevance is uncertain.")
         if interest_fit:
             rationale.append("Matches recorded industry interests: " + ", ".join(interest_fit) + ".")
+        if career_skill_overlap:
+            rationale.append("Develops catalog exploration topics for this role: " + ", ".join(SKILLS.get(skill, skill) for skill in career_skill_overlap) + ". These are not stated as hiring requirements.")
         rationale.append("Career relevance describes transferable competencies, not hiring outcomes.")
         related_skills = set(template["required_skills"]) | set(template["optional_skills"])
         learning_status = {
@@ -265,6 +270,7 @@ def recommend_projects(
                                       if has_recorded_hours else f"Bounded student scope; {low}–{high} focused hours. Week range temporarily assumes 4 hours per week because no availability is recorded; adjust it in your profile. Range excludes external review delays."),
             "deliverables": template["deliverables"], "portfolio_evidence": template["portfolio_evidence"],
             "competencies": template["competencies"], "career_relevance": rationale,
+            "career_skill_overlap": [{"id": code, "name": SKILLS.get(code, code)} for code in career_skill_overlap],
             "learning_tasks": steps, "education_context": education,
             "learning_progress": learning_progress,
             "uncertainty": ["Only assessment-verified and project evidence-backed canonical skills count as possessed.",

@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+import json
 import logging
 import re
 import uuid
@@ -49,6 +50,81 @@ from app.ai.schemas import (
 from app.core.config import Settings
 
 logger = logging.getLogger("orvex.ai")
+
+
+def _career_explanation_from_provider(text: str) -> CareerExplanation:
+    """Parse common JSON wrappers and validate bounded fields without inventing facts."""
+    candidate = text.strip()
+    if candidate.startswith("```"):
+        candidate = re.sub(r"^```(?:json)?\s*|\s*```$", "", candidate, flags=re.IGNORECASE).strip()
+    try:
+        payload = json.loads(candidate)
+    except ValueError:
+        # Some providers prepend a short sentence despite JSON mode. Parse only the first
+        # balanced object; validation still rejects any missing or malformed content.
+        start = candidate.find("{")
+        if start < 0:
+            raise
+        depth = 0
+        quoted = False
+        escaped = False
+        end = -1
+        for index in range(start, len(candidate)):
+            char = candidate[index]
+            if quoted:
+                if escaped:
+                    escaped = False
+                elif char == "\\":
+                    escaped = True
+                elif char == '"':
+                    quoted = False
+            elif char == '"':
+                quoted = True
+            elif char == "{":
+                depth += 1
+            elif char == "}":
+                depth -= 1
+                if depth == 0:
+                    end = index + 1
+                    break
+        if end < 0:
+            raise
+        payload = json.loads(candidate[start:end])
+    if isinstance(payload, dict) and isinstance(payload.get("explanation"), dict):
+        payload = payload["explanation"]
+    if not isinstance(payload, dict):
+        raise ValueError("AI response was not a JSON object")
+
+    # Free-router models sometimes use familiar equivalent field names. Normalize only
+    # those names, discard presentation-only extras, and retain strict Pydantic checks.
+    aliases = {
+        "relevance": ("summary", "role_fit"),
+        "existing_strengths": ("strengths",),
+        "skill_gaps_to_explore": ("gaps", "skills_to_develop"),
+        "first_steps": ("next_steps", "actions"),
+        "caveats": ("limitations",),
+    }
+    normalized = dict(payload)
+    for field, names in aliases.items():
+        if field not in normalized:
+            for name in names:
+                if name in normalized:
+                    normalized[field] = normalized[name]
+                    break
+    for field in ("existing_strengths", "skill_gaps_to_explore", "caveats"):
+        normalized.setdefault(field, [])
+    allowed = set(CareerExplanation.model_fields)
+    normalized = {key: value for key, value in normalized.items() if key in allowed}
+    for field, maximum in (("relevance", 700),):
+        if isinstance(normalized.get(field), str):
+            normalized[field] = normalized[field].strip()[:maximum]
+    for field, maximum in (("existing_strengths", 5), ("skill_gaps_to_explore", 5), ("first_steps", 4), ("caveats", 3)):
+        values = normalized.get(field)
+        if isinstance(values, list):
+            normalized[field] = [item.strip()[:180] for item in values if isinstance(item, str) and item.strip()][:maximum]
+    if not normalized.get("first_steps"):
+        normalized["first_steps"] = ["Review one official role source and note its stated requirements before changing your learning plan."]
+    return CareerExplanation.model_validate(normalized)
 
 
 @dataclass(frozen=True)
@@ -229,10 +305,22 @@ class AIOrchestrator:
         async with self._semaphore:
             for provider in providers:
                 try:
-                    result = await provider.generate(SYSTEM_PROMPT, prompt, self.settings.ai_max_output_tokens)
+                    result = await provider.generate(
+                        SYSTEM_PROMPT,
+                        prompt,
+                        self.settings.ai_max_output_tokens,
+                        response_schema=CareerExplanation.model_json_schema(),
+                    )
                     try:
-                        validated = CareerExplanation.model_validate_json(result.text)
+                        validated = _career_explanation_from_provider(result.text)
                     except (ValidationError, ValueError) as exc:
+                        logger.warning(
+                            "ai_response_schema_invalid provider=%s model=%s error_types=%s",
+                            result.provider,
+                            result.model,
+                            ",".join(sorted({str(item.get("type", "unknown")) for item in exc.errors()}))
+                            if isinstance(exc, ValidationError) else "invalid_json",
+                        )
                         raise InvalidAIResponse("The AI response did not match ORVEX's validated response schema.") from exc
                     usage = AIUsageMetadata(
                         provider=result.provider,

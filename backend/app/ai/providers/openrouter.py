@@ -1,5 +1,6 @@
 import asyncio
 import time
+from typing import Any
 
 import httpx
 
@@ -23,7 +24,14 @@ class OpenRouterProvider:
     def __init__(self, settings: Settings):
         self.settings = settings
 
-    async def generate(self, system_prompt: str, user_prompt: str, max_tokens: int) -> ProviderResult:
+    async def generate(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        max_tokens: int,
+        response_schema: dict[str, Any] | None = None,
+    ) -> ProviderResult:
+        del response_schema  # Free routed models have varying JSON-schema support; ORVEX validates the JSON.
         if not self.settings.openrouter_api_key:
             raise MissingAPIKey("OpenRouter is not configured. Add OPENROUTER_API_KEY locally.")
         model = self.settings.openrouter_model

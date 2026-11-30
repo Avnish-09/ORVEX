@@ -143,3 +143,14 @@ Updated 2026-11-30.
 - An initial API call that explicitly set `target: "preview"` was returned by Vercel as `production` and was canceled before use. The final deployment omitted `target`; Vercel reports it as `preview` with `target: null`, `READY`, and no alias.
 - Read-only GitHub inspection confirmed `Avnish-09/ORVEX` was empty (no branches/commits). Secret-pattern scan found no provider keys in workspace sources; `.env` is ignored and absent from the commit. Created initial commit `7b84984dc154178b8488f2c64b6c04bf551124fb` and pushed it as a normal new `main` branch. Working tree is clean.
 - This preview is a deployable build, not release verification: provider AI keys are intentionally absent, authenticated staging journeys still lack a staging account, and production remains unchanged. M4/M5/M6 remain incomplete pending source feeds/terms, authenticated student workflow evidence, provider/runtime verification, and remaining security/accessibility/operations checks.
+
+## Screenshot-reported fixes — 2026-11-30
+
+- Frontend `npm run build`: passed (TypeScript and Vite production bundle).
+- Backend `python -m compileall -q app`: passed.
+- Test suites and live Gemini/Groq/OpenRouter requests were not run in this pass. AI response parsing is pending provider/runtime verification.
+- ESCO normalization and plural-query fallback were implemented but not checked against live responses.
+- The Machine Learning roadmap now links to the official scikit-learn guide, including for prior canonical roadmap items without saved URLs. No database rows were rewritten.
+- No verified opportunity listings were added: source redistribution/API authorization is still absent. The empty listing state and direct official portal links remain intentional.
+- The Offer Probability Timeline remains in its insufficient-data state. No probability figures or curves were introduced.
+- AI keys are scoped to Preview only. Groq uses `openai/gpt-oss-20b` with the confirmed Free-plan flags; paid models remain disabled and the monthly budget remains zero. The code changes still require a fresh preview deployment and authenticated workflow check.

@@ -13,6 +13,10 @@ def _first_text(item: dict[str, Any], *keys: str) -> str | None:
         value = item.get(key)
         if isinstance(value, str) and value.strip():
             return value.strip()
+        if isinstance(value, dict):
+            localized = value.get("en") or value.get("en-US")
+            if isinstance(localized, str) and localized.strip():
+                return localized.strip()
     return None
 
 
@@ -23,7 +27,14 @@ def normalize_occupations(payload: Any) -> list[dict[str, str | None]]:
     elif isinstance(payload, dict):
         embedded = payload.get("_embedded")
         embedded = embedded if isinstance(embedded, dict) else {}
-        records = embedded.get("results") or payload.get("results") or embedded.get("items") or []
+        records = (
+            embedded.get("results")
+            or embedded.get("occupations")
+            or embedded.get("items")
+            or payload.get("results")
+            or payload.get("items")
+            or []
+        )
     else:
         records = []
     normalized = []
@@ -32,6 +43,9 @@ def normalize_occupations(payload: Any) -> list[dict[str, str | None]]:
             continue
         label = _first_text(record, "preferredLabel", "title", "label", "name")
         uri = _first_text(record, "uri", "conceptUri", "classId")
+        links = record.get("_links") if isinstance(record.get("_links"), dict) else {}
+        self_link = links.get("self") if isinstance(links.get("self"), dict) else {}
+        uri = uri or _first_text(self_link, "href", "uri")
         if not label or not uri or not uri.startswith(("https://data.europa.eu/esco/", "http://data.europa.eu/esco/")):
             continue
         normalized.append({
@@ -48,23 +62,28 @@ async def search_occupations(query: str, limit: int = 10) -> list[dict[str, str 
     query = query.strip()
     if len(query) < 2:
         return []
-    params = {
-        "text": query,
-        "type": "occupation",
-        "language": "en",
-        "selectedVersion": ESCO_VERSION,
-        "full": "true",
-        "isInScheme": "true",
-    }
+    candidates = [query]
+    words = query.split()
+    if words and not words[-1].casefold().endswith("s"):
+        candidates.append(" ".join([*words[:-1], f"{words[-1]}s"]))
     try:
         async with httpx.AsyncClient(timeout=8, follow_redirects=True) as client:
-            response = await client.get(ESCO_SEARCH_URL, params=params)
-            response.raise_for_status()
-            payload = response.json()
+            for candidate in dict.fromkeys(candidates):
+                response = await client.get(ESCO_SEARCH_URL, params={
+                    "text": candidate,
+                    "type": "occupation",
+                    "language": "en",
+                    "selectedVersion": ESCO_VERSION,
+                    "full": "true",
+                    "isInScheme": "true",
+                })
+                response.raise_for_status()
+                results = normalize_occupations(response.json())
+                if results:
+                    return results[:limit]
     except (httpx.HTTPError, ValueError) as exc:
         raise HTTPException(status_code=503, detail="The career classification service is temporarily unavailable.") from exc
-    results = normalize_occupations(payload)
-    return results[:limit]
+    return []
 
 
 def _relationship_items(payload: dict[str, Any], relations: tuple[str, ...], kind: str) -> list[dict[str, str]]:

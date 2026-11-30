@@ -1,5 +1,6 @@
 import asyncio
 import time
+from typing import Any
 
 import httpx
 
@@ -26,7 +27,13 @@ class GeminiProvider:
     def __init__(self, settings: Settings):
         self.settings = settings
 
-    async def generate(self, system_prompt: str, user_prompt: str, max_tokens: int) -> ProviderResult:
+    async def generate(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        max_tokens: int,
+        response_schema: dict[str, Any] | None = None,
+    ) -> ProviderResult:
         if not self.settings.gemini_api_key:
             raise MissingAPIKey("Gemini is not configured. Add GEMINI_API_KEY locally.")
         model = self.settings.gemini_primary_model
@@ -41,6 +48,8 @@ class GeminiProvider:
                 "temperature": 0.2,
             },
         }
+        if response_schema:
+            payload["generationConfig"]["responseJsonSchema"] = response_schema
         start = time.perf_counter()
         for attempt in range(2):
             try:

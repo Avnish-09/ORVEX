@@ -6,6 +6,7 @@ status from a successful model-list request.
 """
 import asyncio
 import time
+from typing import Any
 
 import httpx
 
@@ -58,7 +59,14 @@ class GroqProvider:
         except (ValueError, TypeError, KeyError) as exc:
             raise InvalidAIResponse("Groq returned an unsupported model catalog.") from exc
 
-    async def generate(self, system_prompt: str, user_prompt: str, max_tokens: int) -> ProviderResult:
+    async def generate(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        max_tokens: int,
+        response_schema: dict[str, Any] | None = None,
+    ) -> ProviderResult:
+        del response_schema  # Groq JSON mode is enforced again by ORVEX's Pydantic validation.
         self._assert_safe()
         model = self.settings.groq_model
         active_models = await self.list_models()

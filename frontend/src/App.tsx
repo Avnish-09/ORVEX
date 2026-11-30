@@ -713,7 +713,10 @@ function DecisionDuel() {
         const body = await response.json()
         return Array.isArray(body.items) ? body.items[0] : null
       }))
-      if (!a || !b) throw new Error('One or both roles have no source record. Try another title.')
+      if (!a || !b) {
+        const missing = [!a ? careerA.trim() : '', !b ? careerB.trim() : ''].filter(Boolean).join(' and ')
+        throw new Error(`ESCO has no matching source record for ${missing}. Try a broader role title or browse careers first.`)
+      }
       setCareerOptions([a, b])
       const profiles = await Promise.all([a, b].map(async (role) => {
         const response = await fetch(`${apiUrl}/api/v1/careers/profile?uri=${encodeURIComponent(role.uri)}`)

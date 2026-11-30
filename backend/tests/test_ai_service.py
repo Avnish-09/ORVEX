@@ -43,10 +43,12 @@ class FakeProvider:
         self.error = error
         self.calls = 0
 
-    async def generate(self, system_prompt: str, user_prompt: str, max_tokens: int) -> ProviderResult:
+    async def generate(self, system_prompt: str, user_prompt: str, max_tokens: int, response_schema=None) -> ProviderResult:
         self.calls += 1
         assert "career_goal" in user_prompt or "project" in user_prompt
         assert max_tokens > 0
+        if "career_goal" in user_prompt:
+            assert response_schema is not None
         if self.error:
             raise self.error
         model = "openrouter/free" if self.name == "openrouter" else "gemini-3.1-flash-lite"

@@ -265,3 +265,11 @@ Migration 019 narrows grants per the current [Supabase SECURITY DEFINER advisor 
 | Authenticated data-backed engines | Blocked | ESCO unavailable; assessment catalog unavailable; opportunity/profile records failed to load; project portfolio and readiness reported record-load failures. The local app points to production, which lacks taxonomy/project migrations 020–021. |
 | AI submission / persistence | Not started | No AI context was transmitted without per-action provider consent; no assessment, project, application, outreach, reminder or resume-version writes were performed. |
 | M4/M5/M6 overall | Blocked | Existing production schema drift prevents profile/evidence persistence. Staging browser session was not available. Next action: run the signed-in journey against staging after routing the local app to the staging project; do not migrate production without backup/release authorization. |
+
+## Preview deployment and repository publication — 2026-11-30
+
+| Area | Status | Evidence / limitation |
+|---|---|---|
+| GitHub source publication | Implemented — pending final verification | The previously empty `Avnish-09/ORVEX` repository now has the initial `main` commit `7b84984dc154178b8488f2c64b6c04bf551124fb`, pushed normally with no force/reset. `.env` was excluded and remains ignored. |
+| Vercel preview deployment | Implemented — pending final verification | `orvex-preview` deployment is `READY` at [ORVEX preview](https://orvex-preview-m9vfhzsdu-slash-193c.vercel.app), connected to staging Supabase using its publishable client key only. SSO may be required. No production alias/target was created. Runtime/browser behavior is unverified. |
+| M4/M5/M6 release completion | Blocked | This build is a preview, not a verified full release. Provider secrets were not transferred, staging authenticated workflows were not exercised, production schema remains behind migrations 020–021, and feed authorization, security/accessibility/operations checks remain outstanding. |

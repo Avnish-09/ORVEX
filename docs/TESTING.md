@@ -154,3 +154,8 @@ Updated 2026-11-30.
 - No verified opportunity listings were added: source redistribution/API authorization is still absent. The empty listing state and direct official portal links remain intentional.
 - The Offer Probability Timeline remains in its insufficient-data state. No probability figures or curves were introduced.
 - AI keys are scoped to Preview only. Groq uses `openai/gpt-oss-20b` with the confirmed Free-plan flags; paid models remain disabled and the monthly budget remains zero. The code changes still require a fresh preview deployment and authenticated workflow check.
+
+## Fresh preview deployment — 2026-11-30
+
+- Commit `32b4c9b6f9b0ffdd3776904f8cb46acd08000cca` is deployed at [ORVEX Preview](https://orvex-preview-7boam5336-slash-193c.vercel.app). Vercel reports `READY`; no production promotion occurred.
+- Deployment readiness confirms packaging/build completion only. Authenticated workflow behavior, live provider responses, live ESCO matching and opportunity feed availability remain unverified or blocked as documented above.
